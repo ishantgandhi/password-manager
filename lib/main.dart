@@ -1,22 +1,18 @@
-import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:password_manager/logger.dart';
-import 'package:password_manager/splash-page.dart';
-import 'package:timezone/data/latest.dart' as timezone;
-import 'package:flutter_native_splash/flutter_native_splash.dart';
-import 'firebase_options.dart';
-import 'signup-page.dart';
+import 'package:flutter/material.dart';
 
+import 'firebase_options.dart';
+import 'splash-page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
-  timezone.initializeTimeZones();
-  setupLogging();
-  await Firebase.initializeApp(
-  name: 'passpal-614b0',
-  options: DefaultFirebaseOptions.currentPlatform,
-);
+  try {
+    await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    // Only Google sign-in needs Firebase; the rest of the app works without it.
+    debugPrint('Firebase not available: $e');
+  }
   runApp(const MyApp());
 }
 
@@ -26,26 +22,31 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      routes: {
-        '/signUp': (context) => const MyHomePage(title: "Sign Up"),
-      },
       debugShowCheckedModeBanner: false,
-      title: 'Flutter Demo',
+      title: 'PassPal',
       theme: ThemeData(
-        useMaterial3: true,
-      ),
-      home: WelcomeScreen(),
+          useMaterial3: true, colorSchemeSeed: const Color(0xFF374375)),
+      home: const WelcomeScreen(),
     );
   }
 }
 
-double getScaledSizeX(BuildContext context, double desiredSize) {
-  const double screenWidth = 430; //1290 pixels
-  double factor = screenWidth / desiredSize;
-  return MediaQuery.of(context).size.width/factor;
-}
-double getScaledSizeY(BuildContext context, double desiredSize) {
-  const double screenHeight = 932;
-  double factor = screenHeight / desiredSize;
-  return MediaQuery.of(context).size.height/factor;
-}
+/// The outlined lavender button used to sign in and sign up.
+final primaryButton = FilledButton.styleFrom(
+  backgroundColor: const Color(0xFFE4E4F9),
+  foregroundColor: const Color(0xFF323232),
+  minimumSize: const Size.fromHeight(50),
+  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(10),
+    side: const BorderSide(color: Color(0xFF404447), width: 0.5),
+  ),
+);
+
+double getScaledSizeX(BuildContext context, double desiredSize) =>
+    MediaQuery.of(context).size.width * desiredSize / 430;
+
+void showMessage(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));

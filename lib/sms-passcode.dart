@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:password_manager/main.dart';
-import 'package:password_manager/six-digit-passcode.dart';
 
 class SMSPasscodePage extends StatefulWidget {
   const SMSPasscodePage({Key? key}) : super(key: key);
@@ -26,7 +25,7 @@ class _SMSPasscodePageState extends State<SMSPasscodePage> {
       body: Stack(
         children: <Widget>[
           Center(
-            child: Column(
+            child: SingleChildScrollView(child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 Container(
@@ -114,22 +113,14 @@ class _SMSPasscodePageState extends State<SMSPasscodePage> {
                           const SizedBox(
                             height: 15,
                           ),
-                          ElevatedButton(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => SixDigitPasscodePage(),
-                              ),
-                            ),
-                            child: const Text('Six-digit Passcode'),
-                          )
+                          const Text('SMS codes are not set up yet.'),
                         ],
                       ),
                     ],
                   ),
                 ),
               ],
-            ),
+            )),
           ),
           Align(
             alignment: Alignment.bottomCenter,
