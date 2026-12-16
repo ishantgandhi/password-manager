@@ -1,291 +1,81 @@
-import 'dart:convert';
-import 'dart:ffi';
-
-import 'package:flutter/cupertino.dart';
+// ignore_for_file: file_names
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
-import 'package:http/http.dart';
-import 'package:password_manager/profile-page.dart';
+import 'package:local_auth/local_auth.dart';
+
+import 'gate.dart';
+import 'main.dart';
+import 'six-digit-passcode.dart';
+import 'sms-passcode.dart';
+import 'store.dart';
 
 class Edit2FAPage extends StatefulWidget {
-  const Edit2FAPage({Key? key}) : super(key: key);
+  const Edit2FAPage({super.key});
 
   @override
-  _Edit2FAPageState createState() => _Edit2FAPageState();
+  State<Edit2FAPage> createState() => _Edit2FAPageState();
 }
 
 class _Edit2FAPageState extends State<Edit2FAPage> {
-  bool isFaceID = false;
-  bool isSMS = false;
-  bool is6digit = false;
+  String? _method;
 
-  Future<void> updateTwoFAType(String email, String twoFAType) async {
-    try {
-      print('In UpdateData');
-      var url = Uri.http('localhost:5001', '/test/update/$email');
-      var response = await put(
-        url,
-        headers: <String, String>{
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'twoFAType': twoFAType,
-        }),
-      );
-      print('Response status: ${response.statusCode}');
-      print('Response body: ${response.body}');
-    } catch (e) {
-      print(e);
-    }
+  @override
+  void initState() {
+    super.initState();
+    Store.profile().then((p) {
+      if (mounted) setState(() => _method = p?['twoFA']);
+    });
   }
+
+  Future<void> _choose(String? method) async {
+    if (method == 'faceid') {
+      var ok = false;
+      try {
+        ok = await LocalAuthentication().isDeviceSupported() && await faceId();
+      } catch (_) {}
+      if (!ok) {
+        if (mounted) showMessage(context, 'Face ID is not set up here');
+        return;
+      }
+    }
+    if (method == 'pin') {
+      final set = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => const SixDigitPasscodePage(create: true)));
+      if (set != true) return;
+    }
+    final p = await Store.profile() ?? {};
+    p['twoFA'] = method;
+    await Store.saveProfile(p);
+    if (!mounted) return;
+    setState(() => _method = method);
+    showMessage(context, 'Two-factor method updated');
+  }
+
+  Widget _option(String? value, String label, IconData icon) => ListTile(
+        leading: Icon(icon),
+        title: Text(label),
+        trailing: _method == value ? const Icon(Icons.check) : null,
+        onTap: () => _choose(value),
+      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '2FA Preference',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
+      appBar: AppBar(title: const Text('2FA Preference')),
+      body: ListView(
+        children: [
+          _option(null, 'Off', Icons.lock_open),
+          _option('faceid', 'Face ID', Icons.face),
+          _option('pin', '6-Digit Passcode', Icons.dialpad),
+          ListTile(
+            leading: const Icon(Icons.textsms),
+            title: const Text('SMS Passcode'),
+            subtitle: const Text('Not set up yet'),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SMSPasscodePage())),
           ),
-        ),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              child: Column(
-                children: [
-                  GestureDetector(
-                    onTap: () async {
-                      setState(() {
-                        isFaceID = !isFaceID;
-                        isSMS = false;
-                        is6digit = false;
-                      });
-                      await updateTwoFAType('testing@gmail.com', 'FaceID');
-                    },
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      margin: const EdgeInsets.only(top: 35),
-                      decoration: BoxDecoration(
-                        color: isFaceID
-                            ? Color.fromARGB(255, 215, 213, 213)
-                            : Color.fromARGB(255, 255, 253, 253),
-                        shape: BoxShape.circle,
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x3F000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 4),
-                            spreadRadius: 0,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.face_rounded,
-                        color: Colors.black,
-                        size: 60,
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text(
-                      'Face ID',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              child: Column(
-                children: [
-                  GestureDetector(
-                    onTap: () async {
-                      setState(() {
-                        isSMS = !isSMS;
-                        isFaceID = false;
-                        is6digit = false;
-                      });
-                      await updateTwoFAType(
-                          'testing@gmail.com', 'SMS Passcode');
-                    },
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      margin: const EdgeInsets.only(top: 50),
-                      decoration: ShapeDecoration(
-                        color: isSMS
-                            ? Color.fromARGB(255, 215, 213, 213)
-                            : Color.fromARGB(255, 255, 253, 253),
-                        shape: const OvalBorder(),
-                        shadows: const [
-                          BoxShadow(
-                            color: Color(0x3F000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 4),
-                            spreadRadius: 0,
-                          )
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.textsms_rounded,
-                        color: Colors.black,
-                        size: 60,
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text(
-                      'SMS Passcode',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              child: Column(
-                children: [
-                  GestureDetector(
-                    onTap: () async {
-                      setState(() {
-                        is6digit = !is6digit;
-                        isFaceID = false;
-                        isSMS = false;
-                      });
-                      await updateTwoFAType(
-                          'testing@gmail.com', '6-Digit Passcode');
-                    },
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      margin: const EdgeInsets.only(top: 50),
-                      decoration: ShapeDecoration(
-                        color: is6digit
-                            ? Color.fromARGB(255, 215, 213, 213)
-                            : Color.fromARGB(255, 255, 253, 253),
-                        shape: const OvalBorder(),
-                        shadows: const [
-                          BoxShadow(
-                            color: Color(0x3F000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 4),
-                            spreadRadius: 0,
-                          )
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.dialpad_rounded,
-                        color: Colors.black,
-                        size: 60,
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text(
-                      '6-Digit Passcode',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              width: 140,
-              height: 50,
-              decoration: ShapeDecoration(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                shadows: const [
-                  BoxShadow(
-                    color: Color.fromARGB(18, 0, 0, 0),
-                    offset: Offset(0, 3),
-                    blurRadius: 6,
-                  )
-                ],
-              ),
-              margin: const EdgeInsets.only(top: 55),
-              child: ElevatedButton(
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (BuildContext context) {
-                      Future.delayed(const Duration(seconds: 2), () {
-                        Navigator.of(context).pop();
-                        Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => const UserProfilePage()));
-                      });
-                      return const AlertDialog(
-                        title: Padding(
-                          padding: EdgeInsets.only(top: 20),
-                          child: Icon(
-                            Icons.check_circle,
-                            color: Color(0xFF374375),
-                            size: 80,
-                          ),
-                        ),
-                        content: SizedBox(
-                          width: 350,
-                          height: 50,
-                          child: Text(
-                            'Your two-factor authentication\n method has been changed',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFF323232),
-                              fontSize: 18,
-                              fontFamily: 'Outfit',
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  surfaceTintColor: Color(0xFFE4E4F9),
-                  foregroundColor: Color(0xFFE4E4F9),
-                  backgroundColor: Color(0xFFE4E4F9),
-                  elevation: 6,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  shadowColor: const Color(0x3F000000),
-                ),
-                child: const Text(
-                  'Confirm',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 16,
-                    fontFamily: 'Outfit',
-                    fontWeight: FontWeight.w500,
-                    height: 0,
-                  ),
-                ),
-              ),
-            )
-          ],
-        ),
+        ],
       ),
     );
   }

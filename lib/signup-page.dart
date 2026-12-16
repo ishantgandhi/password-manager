@@ -1,447 +1,90 @@
+// ignore_for_file: file_names
 import 'package:flutter/material.dart';
-import 'package:password_manager/sms-passcode.dart';
-import 'package:password_manager/totp-page.dart';
-import 'package:timezone/data/latest.dart' as timezone;
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import 'package:password_manager/global.dart';
 
-bool isPasswordSame = false;
-void main() {
-  timezone.initializeTimeZones();
-  runApp(const MyApp());
-}
+import 'gate.dart';
+import 'main.dart';
+import 'store.dart';
 
-class MyApp extends StatelessWidget {
-  const MyApp({Key? key}) : super(key: key);
+class SignUpPage extends StatefulWidget {
+  const SignUpPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Flutter OTP Demo',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-      ),
-      home: MyHomePage(title: 'Sign Up'),
-    );
+  State<SignUpPage> createState() => _SignUpPageState();
+}
+
+class _SignUpPageState extends State<SignUpPage> {
+  final _first = TextEditingController();
+  final _last = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _hidden = true;
+
+  Future<void> _signUp() async {
+    final email = _email.text.trim().toLowerCase();
+    final problem = _first.text.trim().isEmpty
+        ? 'Enter your first name'
+        : !email.contains('@')
+            ? 'Enter a valid email'
+            : _password.text.length < 8
+                ? 'Use a password of at least 8 characters'
+                : _password.text != _confirm.text
+                    ? 'Those passwords didn’t match'
+                    : await Store.profile() != null
+                        ? 'This device already has an account. Log in instead.'
+                        : null;
+    if (!mounted) return;
+    if (problem != null) return showMessage(context, problem);
+    await Store.saveProfile({
+      'firstName': _first.text.trim(),
+      'lastName': _last.text.trim(),
+      'email': email,
+      'phone': _phone.text.trim(),
+      'password': Store.hashed(_password.text),
+    });
+    if (mounted) await enterApp(context);
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({Key? key, required this.title}) : super(key: key);
-  final String title;
-
-  @override
-  _MyHomePageState createState() => _MyHomePageState();
-}
-
-postData(String firstName, String lastName, String email, String phoneNumber,
-    String password) async {
-  isPasswordSame = false;
-  try {
-    print('In PostData');
-    var url = Uri.http('localhost:5001', '/test/add');
-    var response = await http.post(
-      url,
-      headers: <String, String>{
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'firstName': firstName,
-        'lastName': lastName,
-        'email': email,
-        'phoneNumber': phoneNumber,
-        'password': password,
-      }),
-    );
-    print('Response status: ${response.statusCode}'); //Helpful for debugging
-    print('Response body: ${response.body}'); //Helpful for debugging
-  } catch (e) {
-    print(e);
-  }
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  bool? isChecked = false;
-  bool isHidden = true;
-
-  TextEditingController firstNameController = TextEditingController();
-  TextEditingController lastNameController = TextEditingController();
-  TextEditingController emailController = TextEditingController();
-  TextEditingController phoneNumberController = TextEditingController();
-  TextEditingController passwordController = TextEditingController();
-  TextEditingController confirmPasswordController = TextEditingController();
+  Widget _field(String label, TextEditingController c,
+          {bool hidden = false, TextInputType? keyboard}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: TextField(
+          controller: c,
+          obscureText: hidden,
+          keyboardType: keyboard,
+          autocorrect: false,
+          decoration: InputDecoration(
+              labelText: label, border: const OutlineInputBorder()),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0, top: 32.0),
-              child: SizedBox(
-                height: 30,
-                child: Text(
-                  'Sign up to *app name*',
-                  textAlign: TextAlign.left,
-                  style: TextStyle(
-                    color: Color(0xFF323232),
-                    fontSize: 25,
-                    fontFamily: 'Outfit',
-                    fontWeight: FontWeight.w700,
-                    height: 0,
-                  ),
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: SizedBox(
-                height: 50,
-                child: Text(
-                  'Enter your login details to get started',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF323232),
-                    fontSize: 16,
-                    fontFamily: 'Outfit',
-                    fontWeight: FontWeight.w400,
-                    height: 0,
-                  ),
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'First Name',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    border: InputBorder.none, // Remove default border
-                    hintText: 'John',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: firstNameController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'Last Name',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Doe',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: lastNameController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'Email',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'johndoe@gmail.com',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: emailController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'Phone Number',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'johndoe',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: phoneNumberController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'Password',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  obscureText: isHidden, // Use the isHidden variable here
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Enter your password',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: passwordController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Padding(
-              padding: EdgeInsets.only(left: 20.0),
-              child: Text(
-                'Confirm Password',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF323232),
-                  fontSize: 16,
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w400,
-                  height: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                      10.0), // Rounded corners with a radius of 10 pixels
-                  border: Border.all(), // Add border
-                ),
-                child: TextField(
-                  obscureText: isHidden, // Use the isHidden variable here
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Re-enter your password',
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.0), // Adjust content padding
-                  ),
-                  controller: confirmPasswordController,
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            Visibility(
-              visible:
-                  isPasswordSame, // Set visibility based on the boolean variable
-              child: const Padding(
-                padding: EdgeInsets.only(left: 20.0, right: 20.0),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline_rounded, color: Colors.red),
-                    SizedBox(width: 5),
-                    Text(
-                      'Those passwords didn’t match. Try again.',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                  left: 20.0,
-                  right:
-                      20.0), // Adds padding of 20 pixels to the left and right
-              child: CheckboxListTile(
-                value: isChecked,
-                title: const Text('Show Password'),
-                onChanged: (val) {
-                  setState(() {
-                    isChecked = val;
-                    togglePassword();
-                  });
-                },
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-            ),
-            const SizedBox(height: 30),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ElevatedButton(
-                    onPressed: () {
-                      if (passwordController.text !=
-                          confirmPasswordController.text) {
-                        setState(() {
-                          isPasswordSame = true;
-                        });
-                        return;
-                      }
-                      setState(() {
-                        isPasswordSame = false;
-                      });
-                      postData(
-                          firstNameController.text,
-                          lastNameController.text,
-                          emailController.text,
-                          phoneNumberController.text,
-                          passwordController.text);
-                    },
-                    child: const Text("Sign Up")),
-                const SizedBox(height: 50),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => GenerateTOTPPage(
-                              secret: Global.result?.code ?? '')),
-                    );
-                  },
-                  child: const Text('Generate TOTP'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => SMSPasscodePage()),
-                    );
-                  },
-                  child: const Text('Sign Up Stuff'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 65),
-          ],
-        ),
+      appBar: AppBar(title: const Text('Sign Up')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Sign up to PassPal',
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 20),
+          _field('First Name', _first),
+          _field('Last Name', _last),
+          _field('Email', _email, keyboard: TextInputType.emailAddress),
+          _field('Phone Number', _phone, keyboard: TextInputType.phone),
+          _field('Password', _password, hidden: _hidden),
+          _field('Confirm Password', _confirm, hidden: _hidden),
+          CheckboxListTile(
+            value: !_hidden,
+            title: const Text('Show Password'),
+            controlAffinity: ListTileControlAffinity.leading,
+            onChanged: (v) => setState(() => _hidden = !v!),
+          ),
+          FilledButton(onPressed: _signUp, child: const Text('Sign Up')),
+        ],
       ),
     );
   }
-
-  void togglePassword() {
-    setState(() {
-      isHidden = !isHidden;
-    });
-  }
-  // bool isIdentical() {
-
-  // }
 }

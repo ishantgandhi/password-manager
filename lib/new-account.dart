@@ -1,535 +1,142 @@
-import 'package:flutter/material.dart';
-import 'package:password_manager/accounts.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:clipboard/clipboard.dart';
-import 'package:image_picker/image_picker.dart';
-import 'dart:io';
-import 'package:flutter/cupertino.dart';
-import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'main.dart';
+import 'store.dart';
+
+/// Add a password, or view and edit an existing one.
 class NewAccount extends StatefulWidget {
-  final dynamic user;
-  const NewAccount({super.key, required this.user});
+  final Map<String, dynamic>? entry;
+  const NewAccount({super.key, this.entry});
 
   @override
   State<NewAccount> createState() => _NewAccountState();
 }
 
 class _NewAccountState extends State<NewAccount> {
-  bool showPassword = false;
+  late final _app = TextEditingController(text: widget.entry?['app']);
+  late final _user = TextEditingController(text: widget.entry?['user']);
+  late final _password = TextEditingController(text: widget.entry?['password']);
+  late final _notes = TextEditingController(text: widget.entry?['notes']);
+  late String? _icon = widget.entry?['icon'];
+  bool _hidden = true;
 
-  TextEditingController appNameController = TextEditingController();
-  TextEditingController usernameController = TextEditingController();
-  TextEditingController passwordController = TextEditingController();
-  TextEditingController notesController = TextEditingController();
+  Future<void> _pickIcon() async {
+    try {
+      final file = await ImagePicker()
+          .pickImage(source: ImageSource.gallery, maxWidth: 200);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (mounted) setState(() => _icon = base64Encode(bytes));
+    } catch (_) {
+      if (mounted) showMessage(context, 'Could not open that photo');
+    }
+  }
 
-  late File _imageFile;
+  Future<void> _save() async {
+    if (_app.text.trim().isEmpty || _password.text.isEmpty) {
+      showMessage(context, 'Application name and password are required');
+      return;
+    }
+    await Store.put('entries', {
+      'id': widget.entry?['id'],
+      'app': _app.text.trim(),
+      'user': _user.text.trim(),
+      'password': _password.text,
+      'notes': _notes.text,
+      'icon': _icon,
+      'uses': widget.entry?['uses'] ?? 0,
+      'created':
+          widget.entry?['created'] ?? DateTime.now().millisecondsSinceEpoch,
+    });
+    if (mounted) Navigator.pop(context);
+  }
 
-  String _imageData = '';
-
-  bool imagePicked = false;
-
-  Future<void> _getImage() async {
-    final imageSource = await showCupertinoModalPopup<ImageSource>(
+  Future<void> _delete() async {
+    final yes = await showDialog<bool>(
       context: context,
-      builder: (BuildContext context) => CupertinoActionSheet(
-        actions: <Widget>[
-          CupertinoActionSheetAction(
-            child: const Text('Take a Picture'),
-            onPressed: () {
-              Navigator.pop(context, ImageSource.camera);
-            },
-          ),
-          CupertinoActionSheetAction(
-            child: const Text('Choose from Gallery'),
-            onPressed: () {
-              Navigator.pop(context, ImageSource.gallery);
-            },
-          ),
+      builder: (c) => AlertDialog(
+        title: const Text('Delete this entry?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Delete')),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          child: const Text('Cancel'),
-          isDefaultAction: true,
-          onPressed: () {
-            Navigator.pop(context);
-          },
-        ),
       ),
     );
-
-    if (imageSource == null) {
-      return;
-    }
-
-    final imagePicker = ImagePicker();
-    final pickedFile = await imagePicker.pickImage(source: imageSource);
-
-    if (pickedFile == null) {
-      return;
-    }
-
-    File imageFile = File(pickedFile.path);
-    Uint8List bytes = await imageFile.readAsBytes();
-
-    String base64String = base64.encode(bytes);
-
-    setState(() {
-      _imageFile = File(pickedFile.path);
-      _imageData = base64String;
-      print(_imageData);
-      imagePicked = true;
-    });
+    if (yes != true) return;
+    await Store.remove('entries', widget.entry!['id']);
+    if (mounted) Navigator.pop(context);
   }
 
-  void updateUser(
-      String appName, String username, String password, String notes) async {
-    final id = widget.user[0]['_id'];
-    var url = Uri.http('localhost:5001', '/test/updateAccounts/$id');
-    final account = jsonEncode({
-      'appName': appName,
-      'username': username,
-      'password': password,
-      'notes': notes,
-    });
-    try {
-      await http.put(
-        url,
-        headers: <String, String>{
-          'Content-Type': 'application/json',
-        },
-        body: account,
-      );
-      widget.user[0]['accounts'].add(account);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account successfully saved!'),
+  Widget _field(String label, TextEditingController c,
+          {bool hidden = false, int lines = 1, Widget? suffix}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: TextField(
+          controller: c,
+          obscureText: hidden,
+          autocorrect: false,
+          maxLines: lines,
+          decoration: InputDecoration(
+              labelText: label,
+              suffixIcon: suffix,
+              border: const OutlineInputBorder()),
         ),
       );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Error saving account information! Please try again.'),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xffF7EDEC),
-      body: Stack(
+      appBar: AppBar(
+          title:
+              Text(widget.entry == null ? 'Add Password' : 'Edit Password')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
         children: [
-          Positioned(
-            top: 50,
-            left: 20,
-            child: IconButton(
-              onPressed: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => AccountsPage(user: widget.user)),
-                );
-              },
-              icon: const Icon(Icons.arrow_back),
+          Center(
+            child: GestureDetector(
+              onTap: _pickIcon,
+              child: CircleAvatar(
+                radius: 44,
+                backgroundImage:
+                    _icon == null ? null : MemoryImage(base64Decode(_icon!)),
+                child: _icon == null
+                    ? const Icon(Icons.add_photo_alternate, size: 32)
+                    : null,
+              ),
             ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              decoration: ShapeDecoration(
-                color: const Color(0xFFFFFBFB),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(40),
+          const SizedBox(height: 24),
+          _field('Application Name', _app),
+          _field('Username', _user),
+          _field('Password', _password,
+              hidden: _hidden,
+              suffix: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  icon: Icon(
+                      _hidden ? Icons.visibility : Icons.visibility_off),
+                  onPressed: () => setState(() => _hidden = !_hidden),
                 ),
-              ),
-              height: MediaQuery.of(context).size.height - 150,
-              alignment: Alignment.bottomCenter,
-              child: Column(
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(40, 50, 0, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Application Name',
-                        style: TextStyle(
-                          color: Color(0xFF313131),
-                          fontSize: 16,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w400,
-                          height: 0.12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 40.0, right: 40.0),
-                    child: SizedBox(
-                      height: 45,
-                      child: TextField(
-                        controller: appNameController,
-                        style: const TextStyle(
-                          color: Color(0xFF323232),
-                          fontSize: 15,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w500,
-                          height: 0,
-                        ),
-                        decoration: const InputDecoration(
-                            border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10))),
-                            hintText: 'Enter application name',
-                            contentPadding: EdgeInsets.symmetric(
-                                vertical: 5.0, horizontal: 20)),
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(40, 20, 0, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Username',
-                        style: TextStyle(
-                          color: Color(0xFF313131),
-                          fontSize: 16,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w400,
-                          height: 0.12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 40.0, right: 40.0),
-                    child: SizedBox(
-                      height: 50,
-                      child: TextField(
-                        controller: usernameController,
-                        style: const TextStyle(
-                          color: Color(0xFF323232),
-                          fontSize: 15,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w500,
-                          height: 0,
-                        ),
-                        decoration: const InputDecoration(
-                            border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10))),
-                            hintText: 'Enter username',
-                            contentPadding: EdgeInsets.symmetric(
-                                vertical: 5.0, horizontal: 20)),
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(40, 20, 0, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Password',
-                        style: TextStyle(
-                          color: Color(0xFF313131),
-                          fontSize: 16,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w400,
-                          height: 0.12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 40.0, right: 40.0),
-                    child: SizedBox(
-                      height: 50,
-                      child: TextField(
-                        controller: passwordController,
-                        style: const TextStyle(
-                          color: Color(0xFF323232),
-                          fontSize: 15,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w500,
-                          height: 0,
-                        ),
-                        obscureText: showPassword,
-                        decoration: InputDecoration(
-                            border: const OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10))),
-                            hintText: 'Enter password',
-                            suffixIcon: SizedBox(
-                              child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      constraints:
-                                          const BoxConstraints(maxWidth: 15),
-                                      icon: Icon(showPassword
-                                          ? Icons.visibility
-                                          : Icons.visibility_off),
-                                      onPressed: () {
-                                        setState(
-                                          () {
-                                            showPassword = !showPassword;
-                                          },
-                                        );
-                                      },
-                                    ),
-                                    IconButton(
-                                      padding: EdgeInsets.zero,
-                                      onPressed: () {
-                                        FlutterClipboard.copy(
-                                                passwordController.text)
-                                            .then((_) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                  'Password copied to clipboard'),
-                                            ),
-                                          );
-                                        });
-                                      },
-                                      icon: const Icon(Icons.copy),
-                                    ),
-                                  ]),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                                vertical: 5.0, horizontal: 20)),
-                      ),
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(40, 20, 0, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Additional Notes',
-                        style: TextStyle(
-                          color: Color(0xFF313131),
-                          fontSize: 16,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w400,
-                          height: 0.12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 40.0, right: 40.0),
-                    child: SizedBox(
-                      height: 200,
-                      child: TextField(
-                        controller: notesController,
-                        style: const TextStyle(
-                          color: Color(0xFF323232),
-                          fontSize: 15,
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.w500,
-                        ),
-                        keyboardType: TextInputType.multiline,
-                        minLines: 6,
-                        maxLines: 6,
-                        decoration: const InputDecoration(
-                            border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10))),
-                            hintText: 'Insert notes...',
-                            contentPadding: EdgeInsets.symmetric(
-                                vertical: 10.0, horizontal: 20)),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: MediaQuery.of(context).size.width - 80,
-                    height: 45,
-                    child: ElevatedButton(
-                      style: ButtonStyle(
-                        backgroundColor: MaterialStateProperty.all(
-                          const Color(0xFFE4E4F9),
-                        ),
-                        foregroundColor:
-                            MaterialStateProperty.all(Colors.black),
-                        shape: MaterialStateProperty.all(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        padding: MaterialStateProperty.all(
-                            const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 6)),
-                      ),
-                      onPressed: () {
-                        updateUser(
-                            appNameController.text,
-                            usernameController.text,
-                            passwordController.text,
-                            notesController.text);
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                              builder: (context) =>
-                                  AccountsPage(user: widget.user)),
-                        );
-                      },
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SvgPicture.asset('assets/confirm_changes.svg'),
-                          const SizedBox(
-                            width: 10,
-                          ),
-                          const Text(
-                            'Confirm Changes',
-                            style: TextStyle(
-                              color: Color(0xFF313131),
-                              fontSize: 16,
-                              fontFamily: 'Outfit',
-                              fontWeight: FontWeight.w500,
-                              height: 0.12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 20,
-                  ),
-                  SizedBox(
-                    width: MediaQuery.of(context).size.width - 80,
-                    height: 45,
-                    child: ElevatedButton(
-                      style: ButtonStyle(
-                        backgroundColor: MaterialStateProperty.all(
-                          const Color(0xFFE4E4F9),
-                        ),
-                        foregroundColor: MaterialStateProperty.all(
-                            Colors.black), // Text color
-                        shape: MaterialStateProperty.all(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        padding: MaterialStateProperty.all(
-                            const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 6)),
-                      ),
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                              builder: (context) =>
-                                  AccountsPage(user: widget.user)),
-                        );
-                      },
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SvgPicture.asset('assets/delete_entry.svg'),
-                          const SizedBox(
-                            width: 10,
-                          ),
-                          const Text(
-                            'Delete Entry',
-                            style: TextStyle(
-                              color: Color(0xFF313131),
-                              fontSize: 16,
-                              fontFamily: 'Outfit',
-                              fontWeight: FontWeight.w500,
-                              height: 0.12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 70,
-            right: MediaQuery.of(context).size.width - 247.5,
-            left: MediaQuery.of(context).size.width - 247.5,
-            child: SizedBox(
-              width: 100,
-              height: 100,
-              child: GestureDetector(
-                onTap: _getImage,
-                child: Stack(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      height: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _getImage,
-                        style: ButtonStyle(
-                          backgroundColor: MaterialStateProperty.all(
-                            const Color(0xFFE4E4F9),
-                          ),
-                          foregroundColor: MaterialStateProperty.all(
-                              Colors.black), // Text color
-                          shape: MaterialStateProperty.all(
-                            RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(25),
-                              side: const BorderSide(
-                                color: Color.fromARGB(200, 0, 0, 0),
-                              ),
-                            ),
-                          ),
-                        ),
-                        child: Container(),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: imagePicked
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(25),
-                              child: Image.file(
-                                _imageFile,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SvgPicture.asset('assets/add_icon.svg'),
-                                const Text(
-                                  'Add Icon',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Color(0xFF313131),
-                                    fontSize: 12,
-                                    fontFamily: 'Outfit',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ],
+                IconButton(
+                  icon: const Icon(Icons.copy),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: _password.text));
+                    showMessage(context, 'Password copied');
+                  },
                 ),
-              ),
-            ),
-          ),
+              ])),
+          _field('Additional Notes', _notes, lines: 4),
+          FilledButton(onPressed: _save, child: const Text('Save')),
+          if (widget.entry != null)
+            TextButton(onPressed: _delete, child: const Text('Delete Entry')),
         ],
       ),
     );

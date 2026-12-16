@@ -1,350 +1,136 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:password_manager/new-account.dart';
-import 'package:password_manager/3rd_party_signin.dart';
-import 'package:password_manager/profile-page.dart';
-import 'package:password_manager/qrscanner-page.dart';
-import 'package:password_manager/totp-page.dart';
-import 'package:password_manager/global.dart';
-import 'package:flutter_masonry_view/flutter_masonry_view.dart';
+import 'package:flutter/services.dart';
+
+import 'main.dart';
+import 'new-account.dart';
+import 'store.dart';
 
 class AccountsPage extends StatefulWidget {
-  final dynamic user;
-
-  const AccountsPage({super.key, required this.user});
+  const AccountsPage({super.key});
 
   @override
   State<AccountsPage> createState() => _AccountsPageState();
 }
 
 class _AccountsPageState extends State<AccountsPage> {
-  int _selectedIndex = 2;
-  var firstTap = false;
-  var secondTap = false;
-  var thirdTap = false;
+  static const _sorts = ['Recently Added', 'Most Used', 'Least Used'];
+  List<Map<String, dynamic>> _entries = [];
+  String _query = '';
+  String _sort = _sorts.first;
 
-  var count = 0;
-
-  final List<dynamic> items = [
-    Container(
-      height: 175,
-      color: const Color.fromARGB(255, 220, 220, 220),
-      child: const Center(),
-    ),
-    Container(),
-  ];
-
-  void _addAccount() {
-    items.add(
-      Padding(
-        padding: const EdgeInsets.fromLTRB(0, 0, 0, 15),
-        child: Container(
-          height: 175,
-          decoration: BoxDecoration(
-            color: const Color.fromARGB(255, 220, 220, 220),
-            borderRadius: BorderRadius.circular(
-                10.0), // Add a border radius for rounded corners
-          ),
-          child: const Center(),
-        ),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  void changeButtons(button) {
-    setState(() {
-      if (button == 1) {
-        firstTap = !firstTap;
-        secondTap = false;
-        thirdTap = false;
-      } else if (button == 2) {
-        secondTap = !secondTap;
-        firstTap = false;
-        thirdTap = false;
-      } else if (button == 3) {
-        thirdTap = !thirdTap;
-        firstTap = false;
-        secondTap = false;
-      }
-    });
+  Future<void> _load() async {
+    final entries = await Store.list('entries');
+    if (mounted) setState(() => _entries = entries);
   }
 
-  ButtonStyle getStyle(buttonTap) {
-    return ButtonStyle(
-      backgroundColor: MaterialStateProperty.all(
-          buttonTap ? const Color(0xff374375) : Colors.white),
-      foregroundColor: MaterialStateProperty.all(
-          buttonTap ? Colors.white : Colors.black), // Text color
-      shape: MaterialStateProperty.all(RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(35),
-          side: const BorderSide(color: Colors.black) // BorderRadius
-          )),
-      padding: MaterialStateProperty.all(
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 6)), // Padding
-    );
+  Future<void> _open([Map<String, dynamic>? entry]) async {
+    if (entry != null) await _used(entry);
+    if (!mounted) return;
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => NewAccount(entry: entry)));
+    await _load();
   }
 
-  void _onItemTapped(int index, BuildContext context) {
-    setState(() {
-      _selectedIndex = index;
-    });
-    switch (index) {
-      case 0:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-              builder: (context) =>
-                  GenerateTOTPPage(secret: Global.result?.code ?? '')),
-        );
-        break;
-      case 1:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => QRScannerPage()),
-        );
-        break;
-      case 2:
-        // Do nothing for the third index since it has no corresponding navigation
-        break;
-      case 3:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const UserProfilePage(),
-          ),
-        );
-        break;
-    }
+  Future<void> _used(Map<String, dynamic> entry) async {
+    entry['uses'] = (entry['uses'] ?? 0) + 1;
+    await Store.put('entries', entry);
+  }
+
+  Future<void> _copy(Map<String, dynamic> entry) async {
+    await Clipboard.setData(ClipboardData(text: entry['password']));
+    await _used(entry);
+    if (!mounted) return;
+    showMessage(context, 'Password copied');
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
+    final q = _query.toLowerCase();
+    final shown = _entries
+        .where((e) => '${e['app']} ${e['user']}'.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) => switch (_sort) {
+            'Most Used' => (b['uses'] ?? 0).compareTo(a['uses'] ?? 0),
+            'Least Used' => (a['uses'] ?? 0).compareTo(b['uses'] ?? 0),
+            _ => b['created'].compareTo(a['created']),
+          });
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Accounts Page',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
+      appBar: AppBar(title: const Text('Passwords')),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'add-password',
+        onPressed: _open,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Password'),
       ),
       body: Column(
         children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20.0, 0, 20.0, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SearchBar(
-                    leading: const Icon(Icons.search),
-                    backgroundColor:
-                        MaterialStateProperty.all(const Color(0xffF7EDEC)),
-                    hintText: "Search passwords...",
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(vertical: 20),
-                    height: 50,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        ElevatedButton(
-                          style: getStyle(firstTap),
-                          onPressed: () => changeButtons(1),
-                          child: const Text('Recently Added'),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          style: getStyle(secondTap),
-                          onPressed: () => changeButtons(2),
-                          child: const Text('Most Used'),
-                        ),
-                        const SizedBox(width: 10),
-                        ElevatedButton(
-                          style: getStyle(thirdTap),
-                          onPressed: () => changeButtons(3),
-                          child: const Text('Least Used'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: MediaQuery.of(context).size.width / 2,
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: Text(
-                        "Welcome, " +
-                            (widget.user != null && widget.user.isNotEmpty
-                                ? widget.user[0]['firstName'] + '🔒'
-                                : '🔒'),
-                        textAlign: TextAlign.justify,
-                        style: const TextStyle(
-                          fontFamily: 'Outfit',
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 15,
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: MasonryView(
-                        listOfItem: items,
-                        numberOfColumn: 2,
-                        itemBuilder: (item) {
-                          count += 1;
-                          if (count == 2) {
-                            final addPassword = Padding(
-                              padding: const EdgeInsets.fromLTRB(0, 0, 0, 15),
-                              child: SizedBox(
-                                height: 50,
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                            builder: (context) =>
-                                                NewAccount(user: widget.user)),
-                                      );
-                                      _addAccount();
-                                    });
-                                  },
-                                  style: ButtonStyle(
-                                    backgroundColor: MaterialStateProperty.all(
-                                        const Color(0xffBCBCE0)),
-                                    foregroundColor: MaterialStateProperty.all(
-                                        Colors.black), // Text color
-                                    shape: MaterialStateProperty.all(
-                                      RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          side: const BorderSide(
-                                              color: Color(
-                                                  0xffC0C2E9)) // BorderRadius
-                                          ),
-                                    ),
-                                    padding: MaterialStateProperty.all(
-                                        const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 6)), // Padding
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Icon(Icons.add),
-                                      Text(
-                                        "Add Password",
-                                        style: TextStyle(
-                                          fontFamily: 'Outfit',
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                            items[1] = addPassword;
-                            items.add(const SizedBox(
-                              height: 0,
-                            ));
-                            return addPassword;
-                          }
-                          return item;
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SearchBar(
+              leading: const Icon(Icons.search),
+              hintText: 'Search passwords...',
+              onChanged: (v) => setState(() => _query = v),
             ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                for (final s in _sorts)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(s),
+                      selected: _sort == s,
+                      onSelected: (_) => setState(() => _sort = s),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: shown.isEmpty
+                ? Center(
+                    child: Text(_entries.isEmpty
+                        ? 'No passwords saved yet'
+                        : 'No matches'))
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 88),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final e = shown[i];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundImage: e['icon'] == null
+                              ? null
+                              : MemoryImage(base64Decode(e['icon'])),
+                          child: e['icon'] == null
+                              ? Text(e['app'][0].toUpperCase())
+                              : null,
+                        ),
+                        title: Text(e['app']),
+                        subtitle: Text(e['user']),
+                        trailing: IconButton(
+                          tooltip: 'Copy password',
+                          icon: const Icon(Icons.copy),
+                          onPressed: () => _copy(e),
+                        ),
+                        onTap: () => _open(e),
+                      );
+                    },
+                  ),
           ),
         ],
-      ),
-      floatingActionButton: Container(
-        width: 365,
-        height: 59,
-        margin: const EdgeInsets.only(left: 50, right: 18),
-        decoration: BoxDecoration(
-          color: Color(0xFF374375),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.5),
-              spreadRadius: 2,
-              blurRadius: 5,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Center(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: <Widget>[
-              IconButton(
-                icon: Icon(
-                  Icons.home,
-                  size: 35,
-                  color: _selectedIndex == 0 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 0;
-                  });
-                  _onItemTapped(0, context);
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.qr_code,
-                  size: 35,
-                  color: _selectedIndex == 1 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 1;
-                  });
-                  _onItemTapped(1, context);
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.key_sharp,
-                  size: 35,
-                  color: _selectedIndex == 2 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 2;
-                  });
-                  _onItemTapped(2, context);
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.person,
-                  size: 35,
-                  color: _selectedIndex == 3 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 3;
-                  });
-                  _onItemTapped(3, context);
-                },
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

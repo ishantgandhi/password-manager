@@ -1,71 +1,47 @@
-import 'package:flutter/material.dart';
-import 'package:password_manager/new-account.dart';
-import 'login-page.dart';
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+
+import 'gate.dart';
+import 'login-page.dart';
+import 'store.dart';
 
 class WelcomeScreen extends StatefulWidget {
+  const WelcomeScreen({super.key});
+
   @override
-  _WelcomeScreenState createState() => _WelcomeScreenState();
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State
-{
+class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   void initState() {
-    Timer(
-      const Duration(seconds: 3),
-      () {
-        Navigator.pushReplacement(
-          context,
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) => const Login(),
-            transitionsBuilder: (context, animation, secondaryAnimation, child) {
-              return FadeTransition(
-                opacity: animation,
-                child: child,
-              );
-            },
-          ),
-        );
-      },
-    );
     super.initState();
+    Timer(const Duration(seconds: 2), () async {
+      final stay = await Store.remembered() && await Store.profile() != null;
+      if (!mounted) return;
+      if (stay) {
+        await enterApp(context);
+      } else {
+        Navigator.pushReplacement(
+            context, MaterialPageRoute(builder: (_) => const Login()));
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color.fromRGBO(188, 188, 224, 1),
-      body: Stack(
-        children: [
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Image.asset(
-                  'assets/icon.png',
-                  width: 240,
-                  height: 230,
-                ),
-                Container(
-                  //margin: const EdgeInsets.only(top: 20, bottom: 20),
-                  child: const Text(
-                    'PassPal',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFF313131),
-                      fontSize: 40,
-                      fontFamily: 'Outfit',
-                      fontWeight: FontWeight.w700,
-                      height: 0,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      backgroundColor: const Color(0xFFBCBCE0),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset('assets/icon.png', width: 240, height: 230),
+            const Text('PassPal',
+                style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+          ],
+        ),
       ),
     );
   }

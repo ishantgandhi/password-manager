@@ -1,31 +1,32 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:flutter_template/main.dart';
-import 'package:password_manager/sign_up.dart';
+import 'package:password_manager/store.dart';
+import 'package:password_manager/totp.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('account password and vault entries', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await Store.saveProfile(
+        {'email': 'a@b.test', 'password': Store.hashed('test-only-pass')});
+    expect(await Store.checkPassword('A@b.test ', 'test-only-pass'), isTrue);
+    expect(await Store.checkPassword('a@b.test', 'wrong'), isFalse);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    final entry = <String, dynamic>{'app': 'x'};
+    await Store.put('entries', entry);
+    await Store.put('entries', entry..['app'] = 'y');
+    expect((await Store.list('entries')).single['app'], 'y');
+    await Store.remove('entries', entry['id']);
+    expect(await Store.list('entries'), isEmpty);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('TOTP matches the RFC 6238 vector', () {
+    final e = parseOtpAuth(
+        'otpauth://totp/Acme:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Acme')!;
+    expect(e['label'], 'Acme:me');
+    expect(
+        totpCode(e, DateTime.fromMillisecondsSinceEpoch(59000, isUtc: true)),
+        '287082');
+    expect(parseOtpAuth('https://example.com'), isNull);
+    expect(totpEntry('bad', '!!!'), isNull);
   });
 }

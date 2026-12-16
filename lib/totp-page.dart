@@ -1,237 +1,150 @@
 import 'dart:async';
-import 'package:clipboard/clipboard.dart';
+
 import 'package:flutter/material.dart';
-import 'package:otp/otp.dart';
-import 'package:password_manager/profile-page.dart';
-import 'package:password_manager/qrscanner-page.dart';
-import 'package:password_manager/global.dart';
-import 'package:password_manager/accounts.dart';
+import 'package:flutter/services.dart';
 
+import 'main.dart';
+import 'store.dart';
+import 'totp.dart';
 
-class GenerateTOTPPage extends StatefulWidget {
-  final String secret;
-
-  const GenerateTOTPPage({Key? key, required this.secret}) : super(key: key);
+class AuthenticatorPage extends StatefulWidget {
+  final bool active;
+  const AuthenticatorPage({super.key, required this.active});
 
   @override
-  _GenerateTOTPPageState createState() => _GenerateTOTPPageState();
+  State<AuthenticatorPage> createState() => _AuthenticatorPageState();
 }
 
-class _GenerateTOTPPageState extends State<GenerateTOTPPage> {
-  String otp = "";
-  int reloadTimer = 30; 
-  Timer? countdownTimer;
-  int _selectedIndex = 0;
-  bool isHidden = true;
-
-  TextEditingController emailController = TextEditingController();
-  TextEditingController passwordController = TextEditingController();
+class _AuthenticatorPageState extends State<AuthenticatorPage> {
+  List<Map<String, dynamic>> _codes = [];
+  late final Timer _tick;
 
   @override
   void initState() {
     super.initState();
-    generateOTP();
-    startReloadTimer();
+    _load();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (widget.active) setState(() {});
+    });
   }
 
   @override
   void dispose() {
-    countdownTimer?.cancel();
+    _tick.cancel();
     super.dispose();
+  }
+
+  Future<void> _load() async {
+    final codes = await Store.list('codes');
+    if (mounted) setState(() => _codes = codes);
+  }
+
+  Future<void> _addManually() async {
+    final label = TextEditingController();
+    final secret = TextEditingController();
+    final add = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Add a setup key'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: label,
+              decoration: const InputDecoration(labelText: 'Account name')),
+          TextField(
+              controller: secret,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Setup key')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Add')),
+        ],
+      ),
+    );
+    if (add != true) return;
+    final entry = totpEntry(label.text.trim(), secret.text);
+    if (entry == null) {
+      if (mounted) showMessage(context, 'That setup key is not valid');
+      return;
+    }
+    await Store.put('codes', entry);
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-        'TOTP Generator',
-        style: TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.bold,
-        ),
-      )
+      appBar: AppBar(title: const Text('Codes')),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'add-code',
+        onPressed: _addManually,
+        icon: const Icon(Icons.add),
+        label: const Text('Enter Key'),
       ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text(
-              'Generated TOTP:',
-              style: TextStyle(fontSize: 20),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              otp.substring(0, 3) + " " + otp.substring(3),
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Reload in $reloadTimer seconds',
-              style: const TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () {
-                generateOTP();
-                resetReloadTimer();
-              },
-              child: const Text('Reload'),
-            ),
-            const SizedBox(height: 10),
-            ElevatedButton(
-              onPressed: () {
-                FlutterClipboard.copy(otp).then((_) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('OTP copied to clipboard')),
-                  );
-                });
-              },
-              child: const Text('Copy'),
-            ),
-            const SizedBox(height: 10),
-          ],
-        ),
-      ),
-      floatingActionButton: Container(
-        width: 365,
-        height: 59,
-        margin: const EdgeInsets.only(left: 50, right: 18),
-        decoration: BoxDecoration(
-          color: Color(0xFF374375),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.5),
-              spreadRadius: 2,
-              blurRadius: 5,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Center(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: <Widget>[
-              IconButton(
-                icon: Icon(
-                  Icons.home,
-                  size: 35,
-                  color: _selectedIndex == 0 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 0;
-                  });
-                  _onItemTapped(0, context);
-                },
+      body: _codes.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text('Scan a QR code or enter a setup key to add one',
+                    textAlign: TextAlign.center),
               ),
-              IconButton(
-                icon: Icon(
-                  Icons.qr_code,
-                  size: 35,
-                  color: _selectedIndex == 1 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 1;
-                  });
-                  _onItemTapped(1, context);
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.key_sharp,
-                  size: 35,
-                  color: _selectedIndex == 2 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 2;
-                  });
-                  _onItemTapped(2, context);
-                },
-              ),
-              IconButton(
-                icon: Icon(
-                  Icons.person,
-                  size: 35,
-                  color: _selectedIndex == 3 ? Color(0xFFE4E4F9) : Colors.white,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _selectedIndex = 3;
-                  });
-                  _onItemTapped(3, context);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 88),
+              children: [
+                for (final e in _codes)
+                  Dismissible(
+                    key: ValueKey(e['id']),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      color: Colors.red,
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 24),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    confirmDismiss: (_) => showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Delete this code?'),
+                        content: const Text(
+                            'You could be locked out of that account.'),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(c, false),
+                              child: const Text('Cancel')),
+                          TextButton(
+                              onPressed: () => Navigator.pop(c, true),
+                              child: const Text('Delete')),
+                        ],
+                      ),
+                    ),
+                    onDismissed: (_) {
+                      setState(() => _codes.remove(e));
+                      Store.remove('codes', e['id']);
+                    },
+                    child: ListTile(
+                      title: Text(e['label']),
+                      subtitle: Text(totpCode(e, now),
+                          style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 4)),
+                      trailing: Text(
+                          '${e['period'] - (now.millisecondsSinceEpoch ~/ 1000) % e['period']}s'),
+                      onTap: () {
+                        Clipboard.setData(ClipboardData(
+                            text: totpCode(e, DateTime.now())));
+                        showMessage(context, 'Code copied');
+                      },
+                    ),
+                  ),
+              ],
+            ),
     );
-  }
-
-  void _onItemTapped(int index, BuildContext context) {
-    switch (index) {
-      case 0:
-        break;
-      case 1:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => QRScannerPage()),
-        );
-        break;
-      case 2:
-        Navigator.push(
-        context,
-        MaterialPageRoute(
-        builder: (context) => AccountsPage(user: Global.user),
-        ));
-        break;
-      case 3:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const UserProfilePage(),
-          ),
-        );
-        break;
-    }
-  }
-
-  void generateOTP() {
-  final now = DateTime.now();
-  
-  setState(() {
-    otp = OTP.generateTOTPCodeString(
-      widget.secret,
-      now.millisecondsSinceEpoch,
-      length: 6,
-      interval: 30,
-      algorithm: Algorithm.SHA1,
-      isGoogle: true,
-    );
-  });
-}
-
-
-  void startReloadTimer() {
-    countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() {
-        if (reloadTimer > 0) {
-          reloadTimer--;
-        } else {
-          generateOTP(); 
-          reloadTimer = 30; 
-        }
-      });
-    });
-  }
-
-  void resetReloadTimer() {
-    setState(() {
-      reloadTimer = 30; 
-    });
   }
 }
