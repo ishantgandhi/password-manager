@@ -31,6 +31,18 @@ class MyApp extends StatelessWidget {
   }
 }
 
+/// The outlined lavender button used to sign in and sign up.
+final primaryButton = FilledButton.styleFrom(
+  backgroundColor: const Color(0xFFE4E4F9),
+  foregroundColor: const Color(0xFF323232),
+  minimumSize: const Size.fromHeight(50),
+  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(10),
+    side: const BorderSide(color: Color(0xFF404447), width: 0.5),
+  ),
+);
+
 double getScaledSizeX(BuildContext context, double desiredSize) =>
     MediaQuery.of(context).size.width * desiredSize / 430;
 

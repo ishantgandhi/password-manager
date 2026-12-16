@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:qr_code_scanner/qr_code_scanner.dart';
 
 import 'main.dart';
-import 'store.dart';
 import 'totp.dart';
 
 class QRScannerPage extends StatefulWidget {
-  final VoidCallback onAdded;
-  const QRScannerPage({super.key, required this.onAdded});
+  final Future<void> Function(Map<String, dynamic>) onScanned;
+  const QRScannerPage({super.key, required this.onScanned});
 
   @override
   State<QRScannerPage> createState() => _QRScannerPageState();
@@ -28,10 +27,7 @@ class _QRScannerPageState extends State<QRScannerPage> {
         _busy = false;
         return;
       }
-      await Store.put('codes', entry);
-      if (!mounted) return;
-      showMessage(context, 'Added ${entry['label']}');
-      widget.onAdded();
+      await widget.onScanned(entry);
     });
   }
 
@@ -56,7 +52,7 @@ class _QRScannerPageState extends State<QRScannerPage> {
           const Padding(
             padding: EdgeInsets.all(20),
             child: Text(
-                'Point the camera at an authenticator QR code.\nNo camera? Use Enter Key on the Codes tab.',
+                'Point the camera at an authenticator QR code.\nNo camera? Type the setup key instead.',
                 textAlign: TextAlign.center),
           ),
         ],

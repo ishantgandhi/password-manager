@@ -35,7 +35,18 @@ class _AuthenticatorPageState extends State<AuthenticatorPage> {
   }
 
   Future<void> _load() async {
-    final codes = await Store.list('codes');
+    final codes = [
+      ...await Store.list('codes'),
+      // Codes attached to a saved password; edited from that entry.
+      for (final e in await Store.list('entries'))
+        if (e['totp'] != null)
+          <String, dynamic>{
+            ...e['totp'],
+            'id': 'entry-${e['id']}',
+            'label': e['app'],
+            'fromEntry': true,
+          },
+    ];
     if (mounted) setState(() => _codes = codes);
   }
 
@@ -100,7 +111,9 @@ class _AuthenticatorPageState extends State<AuthenticatorPage> {
                 for (final e in _codes)
                   Dismissible(
                     key: ValueKey(e['id']),
-                    direction: DismissDirection.endToStart,
+                    direction: e['fromEntry'] == true
+                        ? DismissDirection.none
+                        : DismissDirection.endToStart,
                     background: Container(
                       color: Colors.red,
                       alignment: Alignment.centerRight,

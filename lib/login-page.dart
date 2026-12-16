@@ -7,6 +7,9 @@ import 'main.dart';
 import 'signup-page.dart';
 import 'store.dart';
 
+const _fieldBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)));
+
 class Login extends StatefulWidget {
   const Login({super.key});
 
@@ -103,14 +106,14 @@ class _LoginState extends State<Login> {
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
               decoration: const InputDecoration(
-                  border: OutlineInputBorder(), hintText: 'Email'),
+                  border: _fieldBorder, hintText: 'Email'),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _password,
               obscureText: _hidden,
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
+                border: _fieldBorder,
                 hintText: 'Password',
                 suffixIcon: IconButton(
                   icon: Icon(
@@ -136,7 +139,10 @@ class _LoginState extends State<Login> {
                     onPressed: _forgot, child: const Text('Forgot Password?')),
               ],
             ),
-            FilledButton(onPressed: _logIn, child: const Text('Log In')),
+            FilledButton(
+                style: primaryButton,
+                onPressed: _logIn,
+                child: const Text('Sign In')),
             const SizedBox(height: 12),
             const Center(child: Text('or')),
             Row(
